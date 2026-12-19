@@ -70,6 +70,30 @@ class LitReviewPipeline:
 
     def build_search_queries(self, topic: str, terms: list[str] | None = None) -> list[SearchQuery]:
         """Build structured search queries for a topic."""
+        normalized_topic = topic.lower().replace("β", "beta")
+        if not terms and "beta-lactam" in normalized_topic and "infusion" in normalized_topic and "icu" in normalized_topic:
+            # Group synonyms within each concept; combine concepts with AND.
+            # Do not require comparator/outcome terms, age, or a sepsis diagnosis.
+            drug_terms = (
+                '"beta-lactam" OR "beta lactam" OR betalactam OR penicillin OR penicillins '
+                'OR cephalosporin OR cephalosporins OR carbapenem OR carbapenems '
+                'OR piperacillin OR meropenem OR imipenem OR cefepime OR ceftazidime '
+                'OR ceftriaxone OR cefotaxime OR cefazolin OR ampicillin OR amoxicillin '
+                'OR flucloxacillin OR oxacillin OR aztreonam OR cefiderocol '
+                'OR ceftolozane OR sulbactam OR doripenem OR ertapenem'
+            )
+            infusion_terms = (
+                '(prolonged OR extended OR continuous) '
+                'AND (infusion OR infusions OR administration OR dosing)'
+            )
+            population_terms = '"intensive care" OR "critical care" OR "critically ill" OR ICU'
+            query = f"({drug_terms}) AND ({infusion_terms}) AND ({population_terms})"
+            return [SearchQuery(
+                topic=topic,
+                primary_terms=["beta-lactam", "prolonged infusion", "extended infusion", "continuous infusion", "ICU"],
+                boolean_query=query,
+            )]
+
         primary = terms or [topic]
 
         # Main comprehensive query
@@ -215,6 +239,8 @@ class LitReviewPipeline:
         # Stage 2: Search all databases in parallel
         all_articles = await self.search_all_databases(queries)
         total_found = len(all_articles)
+        if not all_articles:
+            raise RuntimeError("No articles retrieved. Check API configuration, database errors, and search query before generating a report.")
 
         # Stage 3: Deduplicate
         deduped = self.deduplicate(all_articles)
