@@ -162,7 +162,7 @@ class PubMedClient:
 
         def _text(el: ET.Element | None, path: str) -> str:
             node = el.find(path) if el is not None else None
-            return (node.text or "").strip() if node is not None else ""
+            return "".join(node.itertext()).strip() if node is not None else ""
 
         # Title
         title = _text(article, "ArticleTitle")
@@ -182,7 +182,7 @@ class PubMedClient:
         abstract_el = article.find("Abstract") if article is not None else None
         if abstract_el is not None:
             for abs_text in abstract_el.findall("AbstractText"):
-                text = abs_text.text or ""
+                text = "".join(abs_text.itertext())
                 label = abs_text.get("Label")
                 if label:
                     abstract_parts.append(f"{label}: {text.strip()}")
