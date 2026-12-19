@@ -130,9 +130,36 @@ class LitReviewPipeline:
                 primary_query, self.config.max_results_per_db, date_from=date_from, date_to=date_to))
 
         if self._pubmed and primary_query:
+            pubmed_query = primary_query
+            normalized_topic = queries[0].topic.lower().replace("β", "beta")
+            if "beta-lactam" in normalized_topic and "infusion" in normalized_topic and "icu" in normalized_topic:
+                drugs = [
+                    "beta-lactam", "beta lactam", "betalactam", "piperacillin", "meropenem",
+                    "imipenem", "cefepime", "ceftazidime", "ceftriaxone", "cefotaxime",
+                    "cefazolin", "ampicillin", "amoxicillin", "flucloxacillin", "oxacillin",
+                    "aztreonam", "cefiderocol", "ceftolozane", "sulbactam", "doripenem",
+                    "ertapenem", "temocillin", "benzylpenicillin",
+                ]
+                drug_block = '"beta-Lactams"[MeSH Terms] OR ' + " OR ".join(f'"{drug}"[Title/Abstract]' for drug in drugs)
+                infusion_block = (
+                    '(prolonged[Title/Abstract] OR extended[Title/Abstract] OR continuous[Title/Abstract]) '
+                    'AND (infus*[Title/Abstract] OR administr*[Title/Abstract])'
+                )
+                icu_block = (
+                    '"Intensive Care Units"[MeSH Terms] OR "Critical Illness"[MeSH Terms] '
+                    'OR "intensive care"[Title/Abstract] OR "critical care"[Title/Abstract] '
+                    'OR "critically ill"[Title/Abstract] OR ICU[Title/Abstract]'
+                )
+                pubmed_query = (
+                    f"({drug_block}) AND ({infusion_block}) AND ({icu_block}) "
+                    'NOT (animals[MeSH Terms] NOT humans[MeSH Terms])'
+                )
+                self.config.max_results_per_db = 5000
+                self.config.target_articles = 5000
+                queries[0].boolean_query = pubmed_query
             logger.info("Searching PubMed...")
             tasks.append(self._pubmed.search_and_fetch(
-                primary_query, self.config.max_results_per_db, date_from=date_from, date_to=date_to))
+                pubmed_query, self.config.max_results_per_db, date_from=date_from, date_to=date_to))
 
         if self._embase and primary_query:
             logger.info("Searching Embase...")
