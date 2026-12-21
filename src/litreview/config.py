@@ -28,7 +28,12 @@ class Config(BaseModel):
 
     scopus_api_key: str = Field(default_factory=lambda: os.environ.get("SCOPUS_API_KEY", ""))
     pubmed_api_key: str = Field(default_factory=lambda: os.environ.get("PUBMED_API_KEY", ""))
-    embase_api_key: str = Field(default_factory=lambda: os.environ.get("EMBASE_API_KEY", ""))
+    embase_api_key: str = Field(default_factory=lambda: os.environ.get("EMBASE_API_KEY", ""), repr=False)
+    embase_inst_token: str = Field(default_factory=lambda: os.environ.get("EMBASE_INST_TOKEN", ""), repr=False)
+    embase_enable_pipeline: bool = Field(
+        default_factory=lambda: os.environ.get("EMBASE_ENABLE_PIPELINE", "").lower() in ("1", "true", "yes"),
+        description="Opt in only after confirming entitlement and downstream-use permission",
+    )
     unpaywall_email: str = Field(default_factory=lambda: os.environ.get("UNPAYWALL_EMAIL", ""))
     zotero_api_key: str = Field(default_factory=lambda: os.environ.get("ZOTERO_API_KEY", ""))
     zotero_library_type: str = Field(default_factory=lambda: os.environ.get("ZOTERO_LIBRARY_TYPE", "user"))
