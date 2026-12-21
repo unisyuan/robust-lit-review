@@ -12,7 +12,7 @@ jobs:
     steps:
       - name: Test official Embase API (counts only)
         env:
-          EMBASE_API_KEY: ${{ secrets.EMBASE_API_KEY }}
+          EMBASE_API_KEY: ${{ secrets.EMBASE_API_KEY || secrets.EMBASE_API }}
         run: |
           python3 - <<'PY'
           import os, sys, time
