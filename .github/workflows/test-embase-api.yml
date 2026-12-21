@@ -1,0 +1,86 @@
+name: Test Embase API access
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test-embase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Test official Embase API (counts only)
+        env:
+          EMBASE_API_KEY: ${{ secrets.EMBASE_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, sys, time
+          import xml.etree.ElementTree as ET
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.parse import urlencode
+          from urllib.error import HTTPError, URLError
+
+          key = os.environ.get('EMBASE_API_KEY', '').strip()
+          if not key:
+              print('EMBASE_API_KEY unavailable to workflow.')
+              sys.exit(1)
+          print('EMBASE_API_KEY available (value hidden).')
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          endpoint = 'https://api.elsevier.com/content/embase/article'
+          opener = build_opener(NoRedirect)
+          def probe(label, query):
+              url = endpoint + '?' + urlencode({'query': query, 'start': 1, 'count': 1})
+              request = Request(url, headers={'X-ELS-APIKey': key, 'Accept': 'application/daas-xml'})
+              try:
+                  with opener.open(request, timeout=30) as response:
+                      print(f'{label}: HTTP {response.status}')
+                      data = response.read(5000000)
+              except HTTPError as err:
+                  print(f'{label}: HTTP {err.code}')
+                  return False
+              except (URLError, TimeoutError, OSError):
+                  print(f'{label}: network request failed')
+                  return False
+              if b'<!DOCTYPE' in data.upper() or b'<!ENTITY' in data.upper():
+                  print(f'{label}: unexpected XML declaration')
+                  return False
+              try:
+                  root = ET.fromstring(data)
+              except ET.ParseError:
+                  print(f'{label}: unexpected response format')
+                  return False
+              for node in root.iter():
+                  node.tag = node.tag.rsplit('}', 1)[-1]
+              dataset = root if root.tag == 'bibdataset' else root.find('.//bibdataset')
+              if dataset is None:
+                  print(f'{label}: no recognized Embase dataset')
+                  return False
+              records = dataset.findall('./item/bibrecord')
+              print(f'{label}: returned records = {len(records)} (limit 1)')
+              # The API might not include a total count; do not infer it.
+              for node in root.iter():
+                  for k, v in node.attrib.items():
+                      name = k.rsplit('}', 1)[-1].lower().replace('-', '').replace('_', '')
+                      if name in ('totalresults', 'totalhits', 'totalcount') and v.isdigit():
+                          print(f'{label}: total hits = {int(v)}')
+                          return True
+                  name = node.tag.lower().replace('-', '').replace('_', '')
+                  value = (node.text or '').strip()
+                  if name in ('totalresults', 'totalhits', 'totalcount') and value.isdigit():
+                      print(f'{label}: total hits = {int(value)}')
+                      return True
+              print(f'{label}: total hits not provided in recognized fields')
+              return True
+
+          if not probe('Entitlement probe', 'diabetes'):
+              sys.exit(1)
+          time.sleep(1)
+          topic = "('heart failure' OR hfrEF OR hfpef) AND (hemodialysis OR haemodialysis OR dialysis) AND ('sglt2 inhibitor' OR dapagliflozin OR empagliflozin OR henagliflozin)"
+          if not probe('Topic search probe', topic):
+              sys.exit(1)
+          PY
