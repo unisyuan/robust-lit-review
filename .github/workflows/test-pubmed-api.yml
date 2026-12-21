@@ -1,0 +1,46 @@
+name: Test PubMed API access
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  test-pubmed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check secret and run PubMed ESearch
+        env:
+          PUBMED_API_KEY: ${{ secrets.PUBMED_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request, urllib.error
+          key = os.environ.get('PUBMED_API_KEY', '').strip()
+          if not key:
+              raise SystemExit('PUBMED_API_KEY is missing')
+          print('PUBMED_API_KEY is available (value hidden)')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          term = '(SGLT2 OR dapagliflozin OR empagliflozin) AND heart failure AND (hemodialysis OR haemodialysis OR dialysis)'
+          data = urllib.parse.urlencode({'db': 'pubmed', 'term': term, 'retmode': 'json', 'retmax': '1', 'api_key': key, 'tool': 'robust-lit-review'}).encode()
+          req = urllib.request.Request('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi', data=data, method='POST')
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
+                  print('HTTP', response.status)
+                  result = json.load(response)
+          except urllib.error.HTTPError as exc:
+              raise SystemExit('HTTP ' + str(exc.code) + ' (response withheld)')
+          except Exception:
+              raise SystemExit('Network or JSON response error (details withheld)')
+          if not isinstance(result, dict) or result.get('error') or result.get('ERROR'):
+              raise SystemExit('NCBI returned an API error (details withheld)')
+          search = result.get('esearchresult', {})
+          if not isinstance(search, dict) or search.get('error') or search.get('errorlist'):
+              raise SystemExit('NCBI returned a search error (details withheld)')
+          count = str(search.get('count', ''))
+          ids = search.get('idlist')
+          if not count.isdigit() or not isinstance(ids, list) or len(ids) != min(int(count), 1):
+              raise SystemExit('Unexpected ESearch response format')
+          print('Total hits:', int(count))
+          print('Returned records:', len(ids))
+          print('PubMed ESearch passed with supplied API key')
+          PY
