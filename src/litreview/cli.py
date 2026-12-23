@@ -135,6 +135,29 @@ def build_site(
 
 
 @app.command()
+def check_embase():
+    """Check native Embase API access without displaying records or secrets."""
+    from litreview.clients.embase import EmbaseClient, EmbaseError
+
+    config = get_config()
+    if not config.embase_api_key.strip():
+        console.print("[red]EMBASE_API_KEY is missing[/red]")
+        raise typer.Exit(1)
+
+    async def probe():
+        async with EmbaseClient(config.embase_api_key, config.embase_inst_token) as client:
+            return await client.probe()
+
+    try:
+        count = asyncio.run(probe())
+    except EmbaseError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
+    console.print(f"[green]Embase API responded successfully[/green] (records received: {count})")
+    console.print("Pipeline enabled: " + ("yes" if config.embase_enable_pipeline else "no"))
+
+
+@app.command()
 def check_config():
     """Check API key configuration."""
     config = get_config()

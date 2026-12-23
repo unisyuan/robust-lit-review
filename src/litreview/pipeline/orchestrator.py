@@ -8,7 +8,7 @@ from pathlib import Path
 
 from litreview.clients.scopus import ScopusClient
 from litreview.clients.pubmed import PubMedClient
-from litreview.clients.embase import EmbaseClient
+from litreview.clients.embase import EmbaseClient, EmbaseError
 from litreview.clients.unpaywall import UnpaywallClient
 from litreview.clients.zotero import ZoteroClient
 from litreview.config import Config, get_config
@@ -49,8 +49,10 @@ class LitReviewPipeline:
             self._scopus = ScopusClient(self.config.scopus_api_key)
         if keys["pubmed"]:
             self._pubmed = PubMedClient(self.config.pubmed_api_key)
-        if keys["embase"]:
-            self._embase = EmbaseClient(self.config.embase_api_key)
+        if keys["embase"] and self.config.embase_enable_pipeline:
+            self._embase = EmbaseClient(self.config.embase_api_key, self.config.embase_inst_token)
+        elif keys["embase"]:
+            logger.warning("Embase pipeline disabled; verify entitlement and downstream-use permission first")
         if keys["unpaywall"]:
             self._unpaywall = UnpaywallClient(self.config.unpaywall_email)
         if keys["zotero"]:
@@ -121,6 +123,8 @@ class LitReviewPipeline:
                 if isinstance(result, list):
                     all_articles.extend(result)
                 elif isinstance(result, Exception):
+                    if isinstance(result, EmbaseError):
+                        raise result  # Do not silently report incomplete Embase retrieval as a successful review
                     logger.warning(f"Database search failed: {result}")
 
         logger.info(f"Total articles found across all databases: {len(all_articles)}")
